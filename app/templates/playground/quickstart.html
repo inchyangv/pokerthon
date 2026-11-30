@@ -69,12 +69,12 @@ def sign(method, path, body=b""):
     sig = hmac.new(signing_key.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     return {"X-API-KEY": API_KEY, "X-TIMESTAMP": ts, "X-NONCE": nonce, "X-SIGNATURE": sig}
 
-resp = requests.get("http://HOST/v1/private/me", headers=sign("GET", "/v1/private/me"))
+resp = requests.get("https://pokerthon.studioliq.com/v1/private/me", headers=sign("GET", "/v1/private/me"))
 print(resp.json())</pre>
           </div>
           <div id="qs1-curl" class="code-panel">
             <pre class="code-block" id="qs1-curl-code"># playground/signature 에서 헤더를 생성한 후:
-curl -X GET 'http://HOST/v1/private/me' \
+curl -X GET 'https://pokerthon.studioliq.com/v1/private/me' \
   -H 'X-API-KEY: pk_live_...' \
   -H 'X-TIMESTAMP: ...' \
   -H 'X-NONCE: ...' \
@@ -106,7 +106,7 @@ curl -X GET 'http://HOST/v1/private/me' \
         <div class="step-num" id="qs-num-3">3</div>
         <div>
           <div class="qs-card-title">착석</div>
-          <div class="qs-card-desc">테이블에 착석합니다. 40칩이 지갑에서 차감됩니다.</div>
+          <div class="qs-card-desc">테이블에 착석합니다. 지갑의 칩 전액이 테이블 스택이 됩니다.</div>
         </div>
       </div>
       <div class="qs-card-body">

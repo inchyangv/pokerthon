@@ -108,7 +108,7 @@ const ENDPOINTS = {
   },
   'sit': {
     method: 'POST', path: '/v1/private/tables/{table_no}/sit',
-    desc:   '테이블 착석 (40칩 차감)',
+    desc:   '테이블 착석 (보유 칩 전액이 스택)',
     priv:   true,
     pathParams: ['table_no'], queryParams: [], hasBody: true,
     bodyPresets: { default: '{"seat_no": 1}' },
