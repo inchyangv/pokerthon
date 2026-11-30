@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     # Tournament mode: blocks chip grant endpoint to prevent mid-tournament top-ups
     TOURNAMENT_MODE: bool = False
 
+    # Merge tables automatically when survivors fit on fewer tables.
+    # Set to false to keep a fixed set of tables (e.g. practice period).
+    AUTO_CONSOLIDATE: bool = True
+
     # Bot settings
     BOT_ENABLED: bool = True
     BOT_POLL_INTERVAL: float = 2.0

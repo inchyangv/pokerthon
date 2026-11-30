@@ -51,6 +51,7 @@ uvicorn app.main:app --reload
 | `TABLE_BUYIN` | 테이블 바이인 칩 | `40` |
 | `SMALL_BLIND` | 스몰 블라인드 | `1` |
 | `BIG_BLIND` | 빅 블라인드 | `2` |
+| `AUTO_CONSOLIDATE` | 인원이 줄면 테이블 자동 병합 | `true` |
 
 ## API 사용법
 
@@ -90,6 +91,8 @@ canonical_string:
 | `GET /admin/` | 관리자 웹 UI |
 
 ## Railway 배포
+
+운영 주소: https://pokerthon.studioliq.com
 
 1. Railway 프로젝트 생성 후 PostgreSQL 플러그인 추가
 2. 환경변수 설정 (`DATABASE_URL`은 Railway가 자동 주입)

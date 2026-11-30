@@ -5,7 +5,7 @@ Usage:
     python scripts/remove_inactive_accounts.py [BASE_URL] [ADMIN_PASSWORD]
 
 Defaults:
-    BASE_URL         = https://pokerthon-production.up.railway.app
+    BASE_URL         = https://pokerthon.studioliq.com
     ADMIN_PASSWORD   = $ADMIN_PASSWORD env var
 """
 import os
@@ -13,7 +13,7 @@ import sys
 
 import httpx
 
-BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "https://pokerthon-production.up.railway.app"
+BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "https://pokerthon.studioliq.com"
 PASSWORD = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("ADMIN_PASSWORD", "")
 
 if not PASSWORD:

@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.admin.accounts import router as admin_accounts_router
@@ -121,6 +121,11 @@ async def static_cache_headers(request: Request, call_next) -> Response:
             # Unversioned → short cache with revalidation
             response.headers["Cache-Control"] = "public, max-age=3600"
     return response
+
+@app.get("/", include_in_schema=False)
+async def root() -> RedirectResponse:
+    return RedirectResponse(url="/viewer/")
+
 
 app.include_router(admin_views_router)
 app.include_router(health_router)

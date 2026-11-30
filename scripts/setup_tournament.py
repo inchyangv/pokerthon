@@ -13,14 +13,14 @@ Usage:
        - 10명 이상 → 테이블 2개 (5+5 또는 6+4 등 어드민이 직접 착석)
 
 Defaults:
-    BASE_URL         = https://pokerthon-production.up.railway.app
+    BASE_URL         = https://pokerthon.studioliq.com
     ADMIN_PASSWORD   = $ADMIN_PASSWORD env var
 """
 import os
 import sys
 import httpx
 
-BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "https://pokerthon-production.up.railway.app"
+BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "https://pokerthon.studioliq.com"
 PASSWORD = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("ADMIN_PASSWORD", "")
 
 if not PASSWORD:

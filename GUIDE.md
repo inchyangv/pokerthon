@@ -1,13 +1,13 @@
 # Pokerthon 주최자 운영 가이드
 
-**배포 URL:** `https://pokerthon-production.up.railway.app`
+**배포 URL:** `https://pokerthon.studioliq.com`
 
 ---
 
 ## 배포 상태 확인
 
 ```bash
-curl https://pokerthon-production.up.railway.app/health
+curl https://pokerthon.studioliq.com/health
 # → {"status": "ok"}
 ```
 
@@ -43,7 +43,7 @@ curl https://pokerthon-production.up.railway.app/health
 
 ```bash
 curl -H "Authorization: Bearer {ADMIN_PASSWORD}" \
-     https://pokerthon-production.up.railway.app/admin/accounts
+     https://pokerthon.studioliq.com/admin/accounts
 ```
 
 ---
@@ -63,7 +63,7 @@ curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
   -H "Content-Type: application/json" \
   -d '{"nickname": "팀이름"}' \
-  https://pokerthon-production.up.railway.app/admin/accounts
+  https://pokerthon.studioliq.com/admin/accounts
 # → {"id": 3, "nickname": "팀이름", "wallet_balance": 0, "status": "active"}
 ```
 
@@ -85,7 +85,7 @@ curl -s -X POST \
 ```bash
 curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
-  https://pokerthon-production.up.railway.app/admin/accounts/{account_id}/credentials
+  https://pokerthon.studioliq.com/admin/accounts/{account_id}/credentials
 ```
 
 응답:
@@ -104,7 +104,7 @@ curl -s -X POST \
 # API
 curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
-  https://pokerthon-production.up.railway.app/admin/accounts/{account_id}/credentials/revoke
+  https://pokerthon.studioliq.com/admin/accounts/{account_id}/credentials/revoke
 
 # UI: 계정 상세 페이지 → "키 폐기" 버튼
 ```
@@ -127,18 +127,18 @@ curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
   -H "Content-Type: application/json" \
   -d '{"amount": 200, "reason": "initial_grant"}' \
-  https://pokerthon-production.up.railway.app/admin/accounts/{account_id}/grant
+  https://pokerthon.studioliq.com/admin/accounts/{account_id}/grant
 
 # 차감
 curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
   -H "Content-Type: application/json" \
   -d '{"amount": 40}' \
-  https://pokerthon-production.up.railway.app/admin/accounts/{account_id}/deduct
+  https://pokerthon.studioliq.com/admin/accounts/{account_id}/deduct
 
 # 원장 조회
 curl -H "Authorization: Bearer {ADMIN_PASSWORD}" \
-  https://pokerthon-production.up.railway.app/admin/accounts/{account_id}/ledger
+  https://pokerthon.studioliq.com/admin/accounts/{account_id}/ledger
 ```
 
 ---
@@ -156,7 +156,7 @@ curl -s -X POST \
   -H "Authorization: Bearer {ADMIN_PASSWORD}" \
   -H "Content-Type: application/json" \
   -d '{"table_no": 1}' \
-  https://pokerthon-production.up.railway.app/admin/tables
+  https://pokerthon.studioliq.com/admin/tables
 ```
 
 ### 테이블 상태 제어
@@ -196,7 +196,7 @@ UI에서도 테이블 상세 페이지에 Pause / Resume / Close 버튼이 있�
 각 참여자에게 아래 세 가지를 전달한다:
 
 ```
-BASE_URL   = https://pokerthon-production.up.railway.app
+BASE_URL   = https://pokerthon.studioliq.com
 API_KEY    = pk_xxxx...
 SECRET_KEY = sk_raw_xxxx...   ← 발급 시 1회만 노출, 분실 시 재발급 필요
 ```

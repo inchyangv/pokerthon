@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import settings
 from app.models.hand import Hand, HandPlayer, HandResult, HandStatus
 from app.models.table import SeatStatus, Table, TableSeat, TableStatus
 from app.services.chip_service import apply_game_delta
@@ -141,7 +142,7 @@ async def complete_hand(
     )
     all_active_tables = list(all_tables_r.scalars().all())
 
-    if len(all_active_tables) >= 2:
+    if settings.AUTO_CONSOLIDATE and len(all_active_tables) >= 2:
         total_survivors = sum(
             1 for t in all_active_tables for s in t.seats
             if s.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND)
