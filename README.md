@@ -52,6 +52,7 @@ uvicorn app.main:app --reload
 | `SMALL_BLIND` | 스몰 블라인드 | `1` |
 | `BIG_BLIND` | 빅 블라인드 | `2` |
 | `AUTO_CONSOLIDATE` | 인원이 줄면 테이블 자동 병합 | `true` |
+| `BOTS_REQUIRE_HUMAN` | 사람이 앉은 테이블에서만 핸드 자동 시작 | `false` |
 | `CLIENT_IP_HEADER` | 프록시가 넣어주는 실제 접속 IP 헤더 (Railway: `x-real-ip`) | (없음) |
 
 ## API 사용법

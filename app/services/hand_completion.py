@@ -220,7 +220,7 @@ async def _delayed_next_hand(table_id: int) -> None:
     await asyncio.sleep(2)
 
     from app.database import async_session_factory
-    from app.services.hand_service import get_active_hand, start_hand
+    from app.services.hand_service import get_active_hand, may_auto_start, start_hand
     from app.core.table_lock import get_table_lock
 
     async with async_session_factory() as session:
@@ -244,7 +244,7 @@ async def _delayed_next_hand(table_id: int) -> None:
             if s.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND)
             and s.stack > 0
         ]
-        if len(eligible) < 2:
+        if len(eligible) < 2 or not await may_auto_start(session, eligible):
             return
 
         async with get_table_lock(table.table_no):

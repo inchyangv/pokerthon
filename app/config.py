@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # Bot settings
     BOT_ENABLED: bool = True
+    # Only auto-start hands at tables where at least one human is seated.
+    BOTS_REQUIRE_HUMAN: bool = False
     BOT_POLL_INTERVAL: float = 2.0
     BOT_ACTION_DELAY_MIN: float = 30.0
     BOT_ACTION_DELAY_MAX: float = 60.0

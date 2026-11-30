@@ -187,7 +187,7 @@ async def _auto_start_hands() -> None:
             return
 
     from app.models.table import Table, TableStatus
-    from app.services.hand_service import get_active_hand, start_hand
+    from app.services.hand_service import get_active_hand, may_auto_start, start_hand
     from app.core.table_lock import get_table_lock
 
     async with async_session_factory() as session:
@@ -211,7 +211,7 @@ async def _auto_start_hands() -> None:
                     if s.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND)
                     and s.stack > 0
                 ]
-                if len(eligible) < 2:
+                if len(eligible) < 2 or not await may_auto_start(session, eligible):
                     continue
 
                 async with get_table_lock(table.table_no):

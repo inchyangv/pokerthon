@@ -93,6 +93,20 @@ def _next_seat(seat_nos: list[int], after: int) -> int:
     return seats[idx]
 
 
+async def may_auto_start(session: AsyncSession, seats: list) -> bool:
+    """False when BOTS_REQUIRE_HUMAN is on and only bots are seated."""
+    if not settings.BOTS_REQUIRE_HUMAN:
+        return True
+    from app.models.account import Account
+
+    result = await session.execute(
+        select(Account.id)
+        .where(Account.id.in_([s.account_id for s in seats]), Account.is_bot == False)  # noqa: E712
+        .limit(1)
+    )
+    return result.first() is not None
+
+
 async def start_hand(session: AsyncSession, table_id: int) -> Hand | None:
     """Start a new hand for the given table. Returns None if can't start."""
     # Load table with seats
