@@ -52,6 +52,7 @@ uvicorn app.main:app --reload
 | `SMALL_BLIND` | 스몰 블라인드 | `1` |
 | `BIG_BLIND` | 빅 블라인드 | `2` |
 | `AUTO_CONSOLIDATE` | 인원이 줄면 테이블 자동 병합 | `true` |
+| `CLIENT_IP_HEADER` | 프록시가 넣어주는 실제 접속 IP 헤더 (Railway: `x-real-ip`) | (없음) |
 
 ## API 사용법
 
@@ -91,6 +92,8 @@ canonical_string:
 | `GET /admin/` | 관리자 웹 UI |
 
 ## Railway 배포
+
+설정은 `.railway/railway.ts`에 있습니다. 변경할 때는 `npm install --no-save railway` 후 `railway config plan` → `railway config apply`.
 
 운영 주소: https://pokerthon.studioliq.com
 

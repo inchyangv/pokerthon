@@ -21,3 +21,6 @@ scripts/accounts.csv
 
 # credential exports
 *.csv
+
+# Railway IaC SDK (installed only to run `railway config`)
+node_modules/

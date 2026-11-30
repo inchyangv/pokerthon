@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # Set to false to keep a fixed set of tables (e.g. practice period).
     AUTO_CONSOLIDATE: bool = True
 
+    # Header carrying the real client IP, set by a trusted reverse proxy
+    # (Railway: "x-real-ip"). Leave empty when clients connect directly.
+    CLIENT_IP_HEADER: str = ""
+
     # Bot settings
     BOT_ENABLED: bool = True
     BOT_POLL_INTERVAL: float = 2.0

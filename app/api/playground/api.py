@@ -1,6 +1,7 @@
 """Playground helper APIs — signature generation and proxy."""
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from typing import Any
@@ -15,8 +16,13 @@ from app.core.signature import (
     compute_signature,
     sha256_hex,
 )
+from app.middleware.rate_limit import client_ip
 
 router = APIRouter(prefix="/playground/api", tags=["playground"])
+
+# The proxy may only call this app's own player API.
+_ALLOWED_PATH = re.compile(r"/v1(/[A-Za-z0-9_-]+)+")
+_ALLOWED_METHODS = ("GET", "POST")
 
 
 class SignRequest(BaseModel):
@@ -71,6 +77,15 @@ async def sign_endpoint(payload: SignRequest) -> dict[str, Any]:
 
 @router.post("/proxy")
 async def proxy_endpoint(payload: ProxyRequest, request: Request) -> dict[str, Any]:
+    if not _ALLOWED_PATH.fullmatch(payload.path) or payload.method.upper() not in _ALLOWED_METHODS:
+        return {
+            "status_code": 0,
+            "error": "Only GET/POST requests to /v1/ paths are allowed",
+            "headers": {},
+            "request_debug": None,
+            "response_body": None,
+        }
+
     signing_key = sha256_hex(payload.secret_key.encode())
     timestamp = str(int(time.time()))
     nonce = str(uuid.uuid4())
@@ -89,8 +104,7 @@ async def proxy_endpoint(payload: ProxyRequest, request: Request) -> dict[str, A
         "X-SIGNATURE": signature,
     }
 
-    base_url = str(request.base_url).rstrip("/")
-    url = f"{base_url}{payload.path}"
+    url = payload.path
     if qs:
         url = f"{url}?{qs}"
 
@@ -115,7 +129,9 @@ async def proxy_endpoint(payload: ProxyRequest, request: Request) -> dict[str, A
             req_kwargs["content"] = body_bytes
             req_kwargs["headers"] = {**auth_headers, "Content-Type": "application/json"}
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        # Dispatch in-process: no outbound network request is ever made.
+        transport = httpx.ASGITransport(app=request.app, client=(client_ip(request.scope), 0))
+        async with httpx.AsyncClient(transport=transport, base_url="http://playground") as client:
             resp = await client.request(**req_kwargs)
 
         try:

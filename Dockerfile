@@ -24,5 +24,5 @@ COPY app/ ./app/
 # Expose port
 EXPOSE 8000
 
-# Migrations run via Railway releaseCommand; start server directly
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 75 --backlog 2048
+# Migrations run at app startup. Runs behind Railway's proxy, so trust forwarded headers.
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*' --timeout-keep-alive 75 --backlog 2048

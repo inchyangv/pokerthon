@@ -2,8 +2,8 @@
 In-memory sliding-window rate limiter (ASGI middleware).
 
 Limits:
-  /v1/private/*   →  15 req/min  keyed by X-API-KEY header
-  /v1/public/*    →  60 req/min  keyed by client IP
+  /v1/private/*   → 120 req/min  keyed by X-API-KEY header
+  /v1/public/*    → 300 req/min  keyed by client IP
   /admin/login    →  10 req/min  keyed by client IP  (brute-force protection)
 
 No external dependency required (asyncio single-threaded event loop
@@ -15,8 +15,10 @@ import json
 import time
 from collections import defaultdict, deque
 
-PRIVATE_LIMIT = 15   # requests per window
-PUBLIC_LIMIT = 60
+from app.config import settings
+
+PRIVATE_LIMIT = 120  # requests per window
+PUBLIC_LIMIT = 300
 ADMIN_LOGIN_LIMIT = 10
 WINDOW = 60.0        # seconds
 
@@ -35,6 +37,17 @@ def _check(key: str, limit: int) -> tuple[bool, int]:
         return False, 0
     bucket.append(now)
     return True, limit - len(bucket)
+
+
+def client_ip(scope) -> str:
+    """Real client IP: the trusted proxy header if configured, else the peer."""
+    header = settings.CLIENT_IP_HEADER.lower().encode()
+    if header:
+        for k, v in scope.get("headers", []):
+            if k.lower() == header and v:
+                return v.decode("latin-1").strip()
+    client = scope.get("client")
+    return client[0] if client else "unknown"
 
 
 def _clear_buckets() -> None:
@@ -58,23 +71,17 @@ class RateLimitMiddleware:
         method: str = scope.get("method", "GET")
 
         if path == "/admin/login" and method == "POST":
-            client = scope.get("client")
-            ip = client[0] if client else "unknown"
-            rl_key = f"login:{ip}"
+            rl_key = f"login:{client_ip(scope)}"
             limit = ADMIN_LOGIN_LIMIT
 
         elif path.startswith("/v1/private/"):
             headers = {k.lower(): v for k, v in scope.get("headers", [])}
             api_key = headers.get(b"x-api-key", b"").decode("latin-1")
-            client = scope.get("client")
-            fallback = client[0] if client else "unknown"
-            rl_key = f"priv:{api_key or fallback}"
+            rl_key = f"priv:{api_key or client_ip(scope)}"
             limit = PRIVATE_LIMIT
 
         elif path.startswith("/v1/public/"):
-            client = scope.get("client")
-            ip = client[0] if client else "unknown"
-            rl_key = f"pub:{ip}"
+            rl_key = f"pub:{client_ip(scope)}"
             limit = PUBLIC_LIMIT
 
         else:

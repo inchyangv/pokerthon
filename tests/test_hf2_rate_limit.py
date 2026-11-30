@@ -4,7 +4,7 @@ from httpx import AsyncClient
 
 from app.config import settings
 from app.core.signature import sign_request
-from app.middleware.rate_limit import PRIVATE_LIMIT, PUBLIC_LIMIT, _clear_buckets
+from app.middleware.rate_limit import PRIVATE_LIMIT, PUBLIC_LIMIT, _clear_buckets, client_ip
 
 ADMIN_HEADERS = {"Authorization": f"Bearer {settings.ADMIN_PASSWORD}"}
 
@@ -31,7 +31,7 @@ def _auth(api_key: str, secret_key: str) -> dict:
 
 @pytest.mark.asyncio
 async def test_private_under_limit_ok(client: AsyncClient):
-    """15 requests within a minute should all succeed."""
+    """PRIVATE_LIMIT requests within a minute should all succeed."""
     api_key, secret_key = await _make_authed_account(client, "rl_under")
     for i in range(PRIVATE_LIMIT):
         r = await client.get("/v1/private/me", headers=_auth(api_key, secret_key))
@@ -40,7 +40,7 @@ async def test_private_under_limit_ok(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_private_over_limit_429(client: AsyncClient):
-    """16th request to a private endpoint returns 429."""
+    """The request after PRIVATE_LIMIT returns 429."""
     api_key, secret_key = await _make_authed_account(client, "rl_over")
     for _ in range(PRIVATE_LIMIT):
         await client.get("/v1/private/me", headers=_auth(api_key, secret_key))
@@ -93,9 +93,32 @@ async def test_admin_not_rate_limited(client: AsyncClient):
         assert r.status_code == 200
 
 
+def test_client_ip_uses_header_only_when_configured(monkeypatch):
+    scope = {"headers": [(b"x-real-ip", b"203.0.113.7")], "client": ("100.64.0.1", 1)}
+    monkeypatch.setattr(settings, "CLIENT_IP_HEADER", "")
+    assert client_ip(scope) == "100.64.0.1"
+    monkeypatch.setattr(settings, "CLIENT_IP_HEADER", "x-real-ip")
+    assert client_ip(scope) == "203.0.113.7"
+
+
+@pytest.mark.asyncio
+async def test_playground_proxy_calls_own_api(client: AsyncClient):
+    api_key, secret_key = await _make_authed_account(client, "pg_proxy")
+    r = await client.post("/playground/api/proxy", json={"api_key": api_key, "secret_key": secret_key})
+    assert r.json()["status_code"] == 200
+    assert r.json()["response_body"]["nickname"] == "pg_proxy"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["@example.com/", "//example.com/x", "/admin/accounts", "/v1/../admin/accounts"])
+async def test_playground_proxy_rejects_other_targets(client: AsyncClient, path: str):
+    r = await client.post("/playground/api/proxy", json={"api_key": "a", "secret_key": "b", "path": path})
+    assert r.json()["status_code"] == 0
+
+
 @pytest.mark.asyncio
 async def test_public_not_limited_at_low_volume(client: AsyncClient):
     """Public endpoints allow up to PUBLIC_LIMIT requests."""
-    for i in range(20):  # well below 60/min
+    for i in range(20):  # well below the limit
         r = await client.get("/v1/public/tables")
         assert r.status_code == 200, f"Request {i+1} failed: {r.status_code}"
