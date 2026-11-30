@@ -104,21 +104,28 @@ async def _process_bot_turn(session: AsyncSession, bot_profile: BotProfile) -> N
     pot_size = sum(p.hand_contribution for p in all_players)
     to_call = max(0, hand.current_bet - player.round_contribution)
 
+    # Keep plain values, then release the DB connection for the thinking delay.
+    hand_id, street, table_id, table_no = hand.id, hand.street, table_early.id, table_early.table_no
+    seat_no, stack = seat.seat_no, player.ending_stack
+    account_id, bot_name = bot_profile.account_id, bot_profile.display_name
+    bot_type = BotType(bot_profile.bot_type)
+    current_bet = hand.current_bet
+    await session.commit()
+
     # Artificial delay
     delay = random.uniform(settings.BOT_ACTION_DELAY_MIN, settings.BOT_ACTION_DELAY_MAX)
     await asyncio.sleep(delay)
 
     # Get bot decision
-    bot_type = BotType(bot_profile.bot_type)
     decision = decide(
         bot_type=bot_type,
-        street=hand.street,
+        street=street,
         hole_cards=hole_cards,
         board=board,
         legal_actions=legal_actions,
-        current_bet=hand.current_bet,
+        current_bet=current_bet,
         to_call=to_call,
-        stack=player.ending_stack,
+        stack=stack,
         pot_size=pot_size,
     )
 
@@ -131,24 +138,27 @@ async def _process_bot_turn(session: AsyncSession, bot_profile: BotProfile) -> N
     amount = decision.amount
 
     # Acquire per-table lock and submit action
-    table = table_early
-
-    lock = get_table_lock(table.table_no)
-    async with lock:
-        # Re-fetch hand inside lock (may have changed)
-        await session.refresh(hand)
-        if hand.status != HandStatus.IN_PROGRESS or hand.action_seat_no != seat.seat_no:
+    async with get_table_lock(table_no):
+        # Reload from the DB: the hand may have moved on while we were waiting.
+        session.expunge_all()
+        hand = await session.get(Hand, hand_id)
+        if (
+            hand is None
+            or hand.status != HandStatus.IN_PROGRESS
+            or hand.street != street
+            or hand.action_seat_no != seat_no
+        ):
             return  # Already processed
 
         from app.services.action_service import process_action
         from app.services.snapshot_service import bump_snapshot, fire_table_event
         from app.api.public.game_state import invalidate_state_cache
 
-        action = await process_action(session, hand, bot_profile.account_id, action_type, amount)
+        await process_action(session, hand, account_id, action_type, amount)
         logger.info(
             "Bot %s (seat %d) submitted %s amount=%s",
-            bot_profile.display_name,
-            seat.seat_no,
+            bot_name,
+            seat_no,
             action_type,
             amount,
         )
@@ -157,10 +167,10 @@ async def _process_bot_turn(session: AsyncSession, bot_profile: BotProfile) -> N
         await session.refresh(hand)
         if hand.status != HandStatus.FINISHED:
             # Mid-hand: bump snapshot, commit, and notify clients
-            await bump_snapshot(session, table.id)
+            await bump_snapshot(session, table_id)
             await session.commit()
-            invalidate_state_cache(table.id)
-            fire_table_event(table.id)
+            invalidate_state_cache(table_id)
+            fire_table_event(table_id)
 
 
 async def _auto_start_hands() -> None:
@@ -293,6 +303,28 @@ async def _refill_and_reseat_bots() -> None:
                         continue
 
 
+# bot_profile.id → running turn task, so one slow bot never delays the others
+_in_flight: dict[int, asyncio.Task] = {}
+
+
+async def _safe_process(bot_profile: BotProfile) -> None:
+    try:
+        async with async_session_factory() as session:
+            await _process_bot_turn(session, bot_profile)
+    except Exception:
+        logger.exception("Error processing bot %s", bot_profile.display_name)
+
+
+def _dispatch_bot(bot_profile: BotProfile) -> None:
+    """Start a turn check for this bot unless one is already running."""
+    bot_id = bot_profile.id
+    if bot_id in _in_flight:
+        return
+    task = asyncio.create_task(_safe_process(bot_profile))
+    _in_flight[bot_id] = task
+    task.add_done_callback(lambda _: _in_flight.pop(bot_id, None))
+
+
 async def bot_runner_loop() -> None:
     """Main bot runner loop. Polls all active bots and processes their turns."""
     if not settings.BOT_ENABLED:
@@ -301,32 +333,29 @@ async def bot_runner_loop() -> None:
 
     logger.info("Bot runner started (poll_interval=%.1fs)", settings.BOT_POLL_INTERVAL)
 
-    while True:
-        try:
-            # Refill and reseat evicted bots
-            await _refill_and_reseat_bots()
+    try:
+        while True:
+            try:
+                # Refill and reseat evicted bots
+                await _refill_and_reseat_bots()
 
-            # Auto-start hands on tables with enough players
-            await _auto_start_hands()
+                # Auto-start hands on tables with enough players
+                await _auto_start_hands()
 
-            async with async_session_factory() as session:
-                # Load all active bot profiles
-                result = await session.execute(
-                    select(BotProfile).where(BotProfile.is_active == True)  # noqa: E712
-                )
-                bots = list(result.scalars().all())
+                async with async_session_factory() as session:
+                    # Load all active bot profiles
+                    result = await session.execute(
+                        select(BotProfile).where(BotProfile.is_active == True)  # noqa: E712
+                    )
+                    bots = list(result.scalars().all())
 
-            # Process each bot independently (parallel to avoid serial delay stacking)
-            async def _safe_process(bp: BotProfile) -> None:
-                try:
-                    async with async_session_factory() as session:
-                        await _process_bot_turn(session, bp)
-                except Exception:
-                    logger.exception("Error processing bot %s", bp.display_name)
+                for bot_profile in bots:
+                    _dispatch_bot(bot_profile)
 
-            await asyncio.gather(*[_safe_process(bp) for bp in bots])
+            except Exception:
+                logger.exception("Error in bot runner loop")
 
-        except Exception:
-            logger.exception("Error in bot runner loop")
-
-        await asyncio.sleep(settings.BOT_POLL_INTERVAL)
+            await asyncio.sleep(settings.BOT_POLL_INTERVAL)
+    finally:
+        for task in list(_in_flight.values()):
+            task.cancel()

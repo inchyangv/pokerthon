@@ -37,7 +37,7 @@ def get_table_event(table_id: int) -> asyncio.Event:
 
 
 async def bump_snapshot(session: AsyncSession, table_id: int, snapshot_data: dict | None = None) -> int:
-    """Increment snapshot version, persist, and notify long-poll waiters.
+    """Increment the snapshot version. Call fire_table_event() after committing.
 
     Returns the new version number.
     """
@@ -61,30 +61,20 @@ async def bump_snapshot(session: AsyncSession, table_id: int, snapshot_data: dic
 
     await session.flush()
 
-    # Notify per-table long-poll waiters
-    event = get_table_event(table_id)
-    event.set()
-    _table_events[table_id] = asyncio.Event()
-
-    # Notify lobby SSE waiters
-    global _lobby_event
-    _lobby_event.set()
-    _lobby_event = asyncio.Event()
-
     return new_version
 
 
 async def get_snapshot_version(session: AsyncSession, table_id: int) -> int:
-    snap = await session.get(TableSnapshot, table_id)
+    snap = await session.get(TableSnapshot, table_id, populate_existing=True)
     return snap.version if snap else 0
 
 
-async def wait_for_change(table_id: int, current_version: int, wait_ms: int) -> bool:
-    """Wait up to wait_ms milliseconds for a version change.
+async def wait_for_event(event: asyncio.Event, wait_ms: int) -> bool:
+    """Wait up to wait_ms for *event*. Returns True if it fired, False on timeout.
 
-    Returns True if a change occurred, False on timeout.
+    Take the event with get_table_event() BEFORE reading the version, so a change
+    that lands between the read and the wait is not missed.
     """
-    event = get_table_event(table_id)
     try:
         await asyncio.wait_for(event.wait(), timeout=wait_ms / 1000)
         return True

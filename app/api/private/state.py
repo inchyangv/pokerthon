@@ -17,7 +17,7 @@ from app.models.account import Account
 from app.models.hand import Hand, HandPlayer, HandStatus, TableSnapshot
 from app.models.table import SeatStatus, Table, TableSeat
 from app.schemas.game_state import PrivateGameState, PotView, SeatState, SidePot, UncalledReturn
-from app.services.snapshot_service import get_snapshot_version, wait_for_change
+from app.services.snapshot_service import get_snapshot_version, get_table_event, wait_for_event
 
 router = APIRouter(prefix="/v1/private/tables", tags=["private-state"])
 
@@ -38,9 +38,12 @@ async def get_game_state(
 
     # Long-poll: wait if since_version matches current version
     if since_version is not None and wait_ms > 0:
+        event = get_table_event(table.id)
         current_version = await get_snapshot_version(session, table.id)
         if since_version >= current_version:
-            await wait_for_change(table.id, current_version, wait_ms)
+            # End the transaction so the DB connection returns to the pool while we wait.
+            await session.commit()
+            await wait_for_event(event, wait_ms)
 
     return await _build_state(session, table, account_id)
 

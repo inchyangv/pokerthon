@@ -17,7 +17,7 @@ from app.models.account import Account
 from app.models.hand import Hand, HandPlayer, HandStatus, TableSnapshot
 from app.models.table import SeatStatus, Table, TableSeat
 from app.schemas.game_state import PotView, SidePot, UncalledReturn
-from app.services.snapshot_service import get_snapshot_version, wait_for_change
+from app.services.snapshot_service import get_snapshot_version, get_table_event, wait_for_event
 
 router = APIRouter(prefix="/v1/public/tables", tags=["public-state"])
 
@@ -208,6 +208,8 @@ async def get_public_game_state(
         table_result = await session.execute(select(Table).where(Table.table_no == table_no))
         loaded_table = table_result.scalar_one_or_none()
 
+    # _compute_state uses its own sessions; don't hold this one meanwhile.
+    await session.commit()
     state = await _compute_state(session, loaded_table, state_version)
     state_json = state.model_dump_json()
     _state_cache[table_id] = (state_version, state_json)
@@ -249,6 +251,7 @@ async def _state_event(table_id: int, table_no_hint: int) -> str | None:
             table = table_result.scalar_one_or_none()
             if not table:
                 return None
+            await sess.commit()
             state = await _compute_state(sess, table, version)
             state_json = state.model_dump_json()
             _state_cache[table_id] = (version, state_json)
@@ -263,28 +266,20 @@ async def get_snapshot_version_direct(table_id: int) -> int:
 
 async def _sse_generator(table_id: int, table_no: int) -> AsyncIterator[str]:
     """Yield SSE events for a live table."""
-    # Send current state immediately on connect
-    event = await _state_event(table_id, table_no)
-    if event:
-        yield event
-
-    current_version = await get_snapshot_version_direct(table_id)
-
+    sent_version: int | None = None
     while True:
-        changed = await wait_for_change(table_id, current_version, wait_ms=_SSE_WAIT_MS)
-        if not changed:
+        # Take the event before reading the version so no change is missed.
+        change = get_table_event(table_id)
+        version = await get_snapshot_version_direct(table_id)
+        if version != sent_version:
+            sent_version = version
+            event = await _state_event(table_id, table_no)
+            if event:
+                yield event
+
+        if not await wait_for_event(change, _SSE_WAIT_MS):
             # Heartbeat keeps the connection alive through proxies
             yield ": heartbeat\n\n"
-            continue
-
-        new_version = await get_snapshot_version_direct(table_id)
-        if new_version == current_version:
-            continue
-
-        current_version = new_version
-        event = await _state_event(table_id, table_no)
-        if event:
-            yield event
 
 
 @router.get("/{table_no}/stream")
@@ -302,6 +297,8 @@ async def stream_table_state(
         _table_id_cache[table_no] = table.id
 
     table_id = _table_id_cache[table_no]
+    # The stream outlives this handler; release the request's DB connection now.
+    await session.commit()
 
     return StreamingResponse(
         _sse_generator(table_id, table_no),

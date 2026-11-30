@@ -248,7 +248,9 @@ async def _delayed_next_hand(table_id: int) -> None:
             return
 
         async with get_table_lock(table.table_no):
-            await start_hand(session, table_id)
+            # Re-check inside the lock: the bot runner may have started one already.
+            if await get_active_hand(session, table_id) is None:
+                await start_hand(session, table_id)
 
 
 async def _auto_consolidate() -> None:
