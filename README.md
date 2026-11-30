@@ -100,7 +100,7 @@ canonical_string:
 
 1. Railway 프로젝트 생성 후 PostgreSQL 플러그인 추가
 2. 환경변수 설정 (`DATABASE_URL`은 Railway가 자동 주입)
-3. GitHub 연동 또는 `railway deploy`로 배포
+3. `main`에 푸시하면 GitHub CI 통과 후 Railway가 자동 배포
 4. 헬스체크: `GET /health`
 
 ## 테스트 실행
