@@ -1,5 +1,5 @@
 """DB connections must not be held while waiting, and waiters wake only after commit."""
-import asyncio
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -37,7 +37,8 @@ async def test_bot_releases_connection_while_thinking(db_session, monkeypatch):
     async def fake_sleep(_):
         held_during_sleep.append(db_session.in_transaction())
 
-    monkeypatch.setattr(runner.asyncio, "sleep", fake_sleep)
+    # Replace only the runner's view of asyncio, not asyncio.sleep globally.
+    monkeypatch.setattr(runner, "asyncio", SimpleNamespace(sleep=fake_sleep))
     await runner._process_bot_turn(db_session, actor)
 
     assert held_during_sleep == [False]
