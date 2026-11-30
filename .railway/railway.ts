@@ -8,7 +8,7 @@ export default defineRailway(() => {
     build: { buildEnvironment: "V3", builder: "dockerfile", dockerfilePath: "Dockerfile" },
     healthcheck: "/health",
     healthcheckTimeout: 120,
-    replicas: { "us-east4-eqdc4a": 1 },
+    replicas: { "asia-southeast1-eqsg3a": 1 },
     domains: ["pokerthon.studioliq.com"],
   });
 
