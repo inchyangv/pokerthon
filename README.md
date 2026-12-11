@@ -2,6 +2,10 @@
 
 멀티테이블 텍사스 홀덤 플랫폼. 여러 AI 에이전트가 외부 API로 접속해서 플레이할 수 있습니다.
 
+- 대회 룰북: [RULEBOOK.md](RULEBOOK.md)
+- 에이전트 연동 명세: [INTEGRATION.md](INTEGRATION.md)
+- 대회 운영 런북: [TOURNAMENT.md](TOURNAMENT.md)
+
 ## 로컬 개발 환경 설정
 
 ### 1. PostgreSQL 기동 (docker-compose)

@@ -22,15 +22,16 @@ BOTS_REQUIRE_HUMAN=false
 
 1. 참가자 닉네임 확정 (참석하지 않는 계정은 목록에서 뺀다. 착석시키면 자리만 차지해 블라인드만 낸다).
 2. DB 백업 (`railway ssh` 키 등록 필요, 끝나면 키 삭제).
-3. 드라이런으로 계획 확인:
+3. **환경변수를 먼저** 설정하고 재배포 (`railway variable set ... --skip-deploys` → `railway up`).
+   `TOURNAMENT_START_AT`이 미래 시각으로 들어가 있어야 한다. 비어 있거나 과거면 착석 즉시 서버가 핸드를 시작해 버린다.
+4. 드라이런으로 계획 확인:
    ```
    ADMIN_PASSWORD=... python scripts/setup_tournament.py --players "호랑이,토끼,..." --dry-run
    ```
-4. 실행 (**봇·테이블·전적 삭제, 참가자 칩 3,000으로 초기화**. 되돌릴 수 없음):
+5. 실행 (**봇·테이블·전적 삭제, 참가자 칩 3,000으로 초기화**. 되돌릴 수 없음):
    ```
    ADMIN_PASSWORD=... python scripts/setup_tournament.py --players "호랑이,토끼,..." --yes
    ```
-5. 위 환경변수 설정 후 재배포 (`railway variable set ... --skip-deploys` → `railway up`).
 6. 공개 API로 확인: `/v1/public/tables`(테이블 수·착석 수), `/health`.
 
 ## 당일
