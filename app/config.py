@@ -17,6 +17,19 @@ class Settings(BaseSettings):
     TOURNAMENT_START_AT: datetime | None = None
     BLIND_LEVEL_HOURS: int = 48
 
+    # Explicit blind schedule, e.g. "10/20,15/30,25/50". Empty = legacy SB=n+1 formula.
+    # Past the last level, blinds grow by 50% per level.
+    BLIND_SCHEDULE: str = ""
+    # Level length in minutes. 0 = use BLIND_LEVEL_HOURS.
+    BLIND_LEVEL_MINUTES: int = 0
+
+    # On action timeout: check instead of fold when checking is free.
+    TIMEOUT_CHECK_WHEN_FREE: bool = False
+    # After this many consecutive timeouts a player is "sitting out": their turns
+    # time out after SIT_OUT_ACTION_SECONDS. 0 disables. Resets on any real action.
+    SIT_OUT_AFTER_TIMEOUTS: int = 0
+    SIT_OUT_ACTION_SECONDS: int = 2
+
     # Tournament mode: blocks chip grant endpoint to prevent mid-tournament top-ups
     TOURNAMENT_MODE: bool = False
 

@@ -137,7 +137,9 @@ async def advance_street(session: AsyncSession, hand: Hand) -> bool:
         button = hand.button_seat_no
         first_actor = _next_seat(active_seat_nos, button)
         hand.action_seat_no = first_actor
-        hand.action_deadline_at = datetime.now(timezone.utc) + timedelta(seconds=settings.ACTION_TIMEOUT_SECONDS)
+        from app.services.sitout import action_deadline
+        acting = next(p for p in players if p.seat_no == first_actor)
+        hand.action_deadline_at = action_deadline(acting.account_id)
     else:
         hand.action_seat_no = None
 

@@ -52,6 +52,11 @@ uvicorn app.main:app --reload
 | `SMALL_BLIND` | 스몰 블라인드 | `1` |
 | `BIG_BLIND` | 빅 블라인드 | `2` |
 | `AUTO_CONSOLIDATE` | 인원이 줄면 테이블 자동 병합 | `true` |
+| `BLIND_SCHEDULE` | 블라인드 일정 (예: `10/20,15/30`). 비우면 기존 공식 | (없음) |
+| `BLIND_LEVEL_MINUTES` | 레벨 길이(분). 0이면 `BLIND_LEVEL_HOURS` 사용 | `0` |
+| `TIMEOUT_CHECK_WHEN_FREE` | 시간 초과 시 체크 가능하면 체크, 아니면 폴드 | `false` |
+| `SIT_OUT_AFTER_TIMEOUTS` | 연속 N회 시간 초과 시 "자리 비움" (0=끔) | `0` |
+| `SIT_OUT_ACTION_SECONDS` | 자리 비움 상태의 차례당 제한시간(초) | `2` |
 | `BOTS_REQUIRE_HUMAN` | 사람이 앉은 테이블에서만 핸드 자동 시작 | `false` |
 | `CLIENT_IP_HEADER` | 프록시가 넣어주는 실제 접속 IP 헤더 (Railway: `x-real-ip`) | (없음) |
 

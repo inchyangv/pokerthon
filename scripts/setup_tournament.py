@@ -1,106 +1,103 @@
 #!/usr/bin/env python3
-"""토너먼트 셋업: 봇/테이블 초기화 후 인간 참가자에게 칩 40 지급, 테이블 생성.
+"""Prepare a tournament: wipe bots/tables/history, reset participant chips, seat everyone.
+
+DESTRUCTIVE (needs --yes): deletes all bots, all tables with their hand history, and resets
+the chips and profit baseline of the listed participants.
 
 Usage:
-    python scripts/setup_tournament.py [BASE_URL] [ADMIN_PASSWORD]
+    ADMIN_PASSWORD=... python scripts/setup_tournament.py --players "호랑이,토끼" --dry-run
+    ADMIN_PASSWORD=... python scripts/setup_tournament.py --players-file nicknames.txt --yes
 
-동작:
-    1. 봇 전체 삭제
-    2. 테이블 전체 삭제
-    3. 인간 계정 칩 초기화 (0으로 deduct) + 40 지급
-    4. 참가자 수에 맞게 테이블 생성
-       - 9명 이하  → 테이블 1개
-       - 10명 이상 → 테이블 2개 (5+5 또는 6+4 등 어드민이 직접 착석)
-
-Defaults:
-    BASE_URL         = https://pokerthon.studioliq.com
-    ADMIN_PASSWORD   = $ADMIN_PASSWORD env var
+Only the listed participants are seated; other accounts are left alone. Tournament
+environment variables are listed in TOURNAMENT.md and are NOT set by this script.
 """
+import argparse
+import math
 import os
+import random
 import sys
+
 import httpx
 
-BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "https://pokerthon.studioliq.com"
-PASSWORD = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("ADMIN_PASSWORD", "")
+parser = argparse.ArgumentParser()
+parser.add_argument("--base-url", default="https://pokerthon.studioliq.com")
+parser.add_argument("--players", help="comma-separated nicknames")
+parser.add_argument("--players-file", help="file with one nickname per line")
+parser.add_argument("--stack", type=int, default=3000)
+parser.add_argument("--table-size", type=int, default=9)
+parser.add_argument("--dry-run", action="store_true")
+parser.add_argument("--yes", action="store_true", help="really delete and reset")
+parser.add_argument("--seed", type=int, help="seed for a reproducible draw")
+args = parser.parse_args()
 
-if not PASSWORD:
-    print("ERROR: ADMIN_PASSWORD not set. Pass as 2nd arg or set env var.")
-    sys.exit(1)
+password = os.environ.get("ADMIN_PASSWORD", "")
+if not password:
+    sys.exit("ERROR: set ADMIN_PASSWORD")
+names = [n.strip() for n in (args.players or "").split(",") if n.strip()]
+if args.players_file:
+    names += [l.strip() for l in open(args.players_file, encoding="utf-8") if l.strip()]
+if len(names) != len(set(names)) or not names:
+    sys.exit("ERROR: give a non-empty list of unique nicknames")
+if not (args.dry_run or args.yes):
+    sys.exit("Refusing to run: pass --dry-run to preview or --yes to execute")
 
-HEADERS = {"Authorization": f"Bearer {PASSWORD}", "Content-Type": "application/json"}
-TOURNAMENT_CHIPS = 40
+rng = random.Random(args.seed)
 
 
-def ok(r: httpx.Response, label: str) -> dict:
+def ok(r: httpx.Response, label: str):
     if r.status_code not in (200, 201, 204):
-        print(f"  ✗ {label}: {r.status_code} {r.text[:300]}")
-        sys.exit(1)
-    print(f"  ✓ {label}")
+        sys.exit(f"  ✗ {label}: {r.status_code} {r.text[:300]}")
     return r.json() if r.content else {}
 
 
-with httpx.Client(base_url=BASE_URL, headers=HEADERS, follow_redirects=True, timeout=30) as c:
+with httpx.Client(base_url=args.base_url, headers={"Authorization": f"Bearer {password}"},
+                  follow_redirects=True, timeout=60) as c:
+    accounts = ok(c.get("/admin/accounts"), "list accounts")
+    bots = ok(c.get("/admin/bots"), "list bots")
+    bot_account_ids = {b["account_id"] for b in bots}
+    by_name = {a["nickname"]: a for a in accounts if a["id"] not in bot_account_ids}
+    missing = [n for n in names if n not in by_name]
+    if missing:
+        sys.exit(f"ERROR: no such participant account(s): {missing}")
 
-    # ── 1. 봇 전체 삭제 ─────────────────────────────────────────────────────
-    print("\n[1] 봇 전체 삭제")
-    bots = c.get("/admin/bots").json()
-    if not bots:
-        print("  (봇 없음)")
+    n_tables = max(1, math.ceil(len(names) / args.table_size))
+    order = names[:]
+    rng.shuffle(order)
+    draw = {t: order[t - 1::n_tables] for t in range(1, n_tables + 1)}   # round-robin = balanced
+
+    tables = ok(c.get("/admin/tables"), "list tables")
+    print(f"Server: {args.base_url}")
+    print(f"Will delete: {len(bots)} bots, {len(tables)} tables (with all hand history)")
+    print(f"Will reset {len(names)} participants to {args.stack} chips ({args.stack // 20} BB at 10/20)")
+    for t, players in draw.items():
+        print(f"  Table {t} ({len(players)}): {', '.join(players)}")
+    if args.dry_run:
+        print("\nDry run only. Nothing changed.")
+        sys.exit(0)
+
+    print("\n[1] bots")
     for b in bots:
-        ok(c.delete(f"/admin/accounts/{b['account_id']}"), f"봇 삭제: {b['display_name']}")
+        ok(c.delete(f"/admin/accounts/{b['account_id']}"), f"delete bot {b['display_name']}")
+    print(f"  ✓ {len(bots)} deleted")
 
-    # ── 2. 테이블 전체 삭제 ──────────────────────────────────────────────────
-    print("\n[2] 테이블 전체 삭제")
-    tables = c.get("/admin/tables").json()
-    if not tables:
-        print("  (테이블 없음)")
+    print("[2] tables")
     for t in tables:
-        ok(c.delete(f"/admin/tables/{t['table_no']}"), f"테이블 {t['table_no']} 삭제")
+        ok(c.delete(f"/admin/tables/{t['table_no']}"), f"delete table {t['table_no']}")
+    print(f"  ✓ {len(tables)} deleted")
 
-    # ── 3. 인간 계정 칩 초기화 + 40 지급 ────────────────────────────────────
-    print("\n[3] 인간 계정 칩 초기화 및 지급")
-    accounts = c.get("/admin/accounts").json()
-    human_accounts = [a for a in accounts if not a.get("is_bot", False)]
+    print("[3] chips")
+    for n in names:
+        acc = by_name[n]["id"]
+        ok(c.post(f"/admin/accounts/{acc}/set-balance", json={"amount": args.stack}), f"set balance {n}")
+        ok(c.post(f"/admin/accounts/{acc}/reset-profit"), f"reset profit {n}")
+    print(f"  ✓ {len(names)} participants at {args.stack}")
 
-    if not human_accounts:
-        print("  (인간 계정 없음 — 먼저 create_accounts.py 실행)")
-        sys.exit(1)
+    print("[4] tables + seating")
+    for t in draw:
+        ok(c.post("/admin/tables", json={"table_no": t}), f"create table {t}")
+    for t, players in draw.items():
+        for n in players:
+            ok(c.post(f"/admin/tables/{t}/seat-player", json={"account_id": by_name[n]["id"]}), f"seat {n}")
+    print(f"  ✓ {n_tables} table(s), {len(names)} seated")
 
-    for acc in human_accounts:
-        acc_id = acc["id"]
-        nickname = acc["nickname"]
-        current_balance = acc.get("wallet_balance", 0)
-
-        # 기존 잔액 전액 차감 (있을 경우)
-        if current_balance > 0:
-            ok(
-                c.post(f"/admin/accounts/{acc_id}/deduct",
-                       json={"amount": current_balance, "reason": "tournament_reset"}),
-                f"  잔액 초기화: {nickname} (-{current_balance})",
-            )
-
-        # 토너먼트 칩 지급
-        ok(
-            c.post(f"/admin/accounts/{acc_id}/grant",
-                   json={"amount": TOURNAMENT_CHIPS, "reason": "tournament_start"}),
-            f"  칩 {TOURNAMENT_CHIPS} 지급: {nickname}",
-        )
-
-    # ── 4. 테이블 생성 ───────────────────────────────────────────────────────
-    num_players = len(human_accounts)
-    num_tables = 2
-    print(f"\n[4] 테이블 {num_tables}개 생성 (참가자 {num_players}명)")
-    for n in range(1, num_tables + 1):
-        ok(c.post("/admin/tables", json={"table_no": n}), f"테이블 {n} 생성")
-
-    print(f"""
-✅ 토너먼트 셋업 완료
-   - 참가자: {num_players}명
-   - 테이블: {num_tables}개 (고정)
-   - 칩: 인당 {TOURNAMENT_CHIPS}개
-
-다음 단계:
-   1. Railway 환경변수 TOURNAMENT_MODE=true 로 설정 후 재배포
-   2. 각 참가자가 테이블에 착석 (POST /v1/private/tables/{{no}}/sit)
-   3. 4월 2일 자정(KST)에 서버가 자동으로 핸드 시작
-""")
+    print("\nDone. Next: set the tournament environment variables (TOURNAMENT.md) and redeploy.")

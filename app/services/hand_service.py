@@ -238,7 +238,8 @@ async def start_hand(session: AsyncSession, table_id: int) -> Hand | None:
         first_actor = _next_seat(active, first_actor)
 
     hand.action_seat_no = first_actor
-    hand.action_deadline_at = datetime.now(timezone.utc) + timedelta(seconds=settings.ACTION_TIMEOUT_SECONDS)
+    from app.services.sitout import action_deadline
+    hand.action_deadline_at = action_deadline(players[first_actor].account_id)
 
     await session.commit()
     return hand

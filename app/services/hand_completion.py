@@ -15,6 +15,7 @@ from app.config import settings
 from app.models.hand import Hand, HandPlayer, HandResult, HandStatus
 from app.models.table import SeatStatus, Table, TableSeat, TableStatus
 from app.services.chip_service import apply_game_delta
+from app.services.table_service import plan_rebalance
 from app.services.hand_service import _log_action
 from app.services.leaderboard_service import invalidate_leaderboard_cache
 from app.services.snapshot_service import bump_snapshot, fire_table_event
@@ -107,7 +108,9 @@ async def complete_hand(
 
         # Stack-0 auto-evict (no cashout needed; wallet already updated above)
         if seat.stack == 0 and seat.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND):
-            busted_players.append({"account_id": seat.account_id, "seat_no": seat_no})
+            busted_players.append({
+                "account_id": seat.account_id, "seat_no": seat_no, "starting_stack": hp.starting_stack,
+            })
             seat.seat_status = SeatStatus.EMPTY
             seat.account_id = None
             continue
@@ -131,32 +134,42 @@ async def complete_hand(
         and s.stack > 0
     ]
 
-    # Check if tables can be consolidated (e.g. 2 tables → 1 when total ≤ 9)
+    # Rebalance / break tables when survivors fit on fewer tables or the gap gets wide.
     needs_consolidation = False
-    all_active_tables: list[Table] = []
-
     all_tables_r = await session.execute(
         select(Table)
         .where(Table.status.in_([TableStatus.OPEN, TableStatus.PAUSED]))
         .options(selectinload(Table.seats))
     )
-    all_active_tables = list(all_tables_r.scalars().all())
+    all_active_tables: list[Table] = list(all_tables_r.scalars().all())
+    # Alive = has a seat, even with a 0 stack mid-hand (all-in on another table).
+    counts = {
+        t.id: sum(1 for s in t.seats if s.account_id is not None
+                  and s.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND))
+        for t in all_active_tables
+    }
+    total_survivors = sum(counts.values())
 
-    if settings.AUTO_CONSOLIDATE and len(all_active_tables) >= 2:
-        total_survivors = sum(
-            1 for t in all_active_tables for s in t.seats
-            if s.seat_status in (SeatStatus.SEATED, SeatStatus.LEAVING_AFTER_HAND)
-            and s.stack > 0
-        )
-        max_seats = table.max_seats  # 9
-        tables_needed = max(1, -(-total_survivors // max_seats))  # ceil division
+    if settings.TOURNAMENT_MODE and busted_players:
+        # Place = survivors + 1; simultaneous busts rank by starting stack (bigger = better).
+        ranked = sorted(busted_players, key=lambda b: (-b["starting_stack"], b["seat_no"]))
+        for i, bp in enumerate(ranked):
+            place = total_survivors + 1 + i
+            await _log_action(
+                session, hand.id, "PLAYER_ELIMINATED", None,
+                actor_account_id=bp["account_id"], actor_seat_no=bp["seat_no"],
+                payload={"place": place}, is_system=True,
+            )
+            logger.info("PLAYER_ELIMINATED: account=%d place=%d", bp["account_id"], place)
 
-        if tables_needed < len(all_active_tables) and total_survivors > 1 and not _consolidation_in_progress:
-            needs_consolidation = True
-            # Pause all tables to prevent new hands while consolidating
-            for t in all_active_tables:
-                if t.status == TableStatus.OPEN:
-                    t.status = TableStatus.PAUSED
+    if settings.AUTO_CONSOLIDATE and not _consolidation_in_progress and plan_rebalance(
+        counts, table.max_seats
+    ) is not None:
+        needs_consolidation = True
+        # Pause all tables to prevent new hands while consolidating
+        for t in all_active_tables:
+            if t.status == TableStatus.OPEN:
+                t.status = TableStatus.PAUSED
 
     # Tournament winner: exactly 1 player remaining across ALL tables
     if not needs_consolidation and len(eligible_after) == 1 and len(all_active_tables) <= 1:
@@ -178,6 +191,7 @@ async def complete_hand(
             session, hand.id, "TOURNAMENT_WINNER", None,
             actor_account_id=winner_seat.account_id,
             actor_seat_no=winner_seat.seat_no,
+            payload={"place": 1},
             is_system=True,
         )
         table.status = TableStatus.PAUSED
@@ -204,8 +218,8 @@ async def complete_hand(
                 invalidate_state_cache(t.id)
                 fire_table_event(t.id)
         logger.info(
-            "Auto-consolidate triggered: %d survivors across %d tables (need %d table(s))",
-            total_survivors, len(all_active_tables), tables_needed,
+            "Auto-consolidate triggered: %d survivors, tables=%s",
+            total_survivors, counts,
         )
         asyncio.ensure_future(_auto_consolidate())
         return
@@ -319,76 +333,29 @@ async def _run_consolidation() -> None:
         await _unpause_all_tables()
         return
 
-    dst_table_id: int | None = None
+    from app.services.table_service import apply_rebalance
 
     async with async_session_factory() as session:
-        # Re-query paused tables with seats
-        tables_r = await session.execute(
-            select(Table)
-            .where(Table.status == TableStatus.PAUSED)
-            .options(selectinload(Table.seats))
-        )
-        paused_tables = list(tables_r.scalars().all())
+        try:
+            summary = await apply_rebalance(session)
+        except Exception:
+            logger.exception("Auto-consolidate: rebalance failed")
+            await session.rollback()
+            summary = None
+    if summary is None:
+        logger.info("Auto-consolidate: nothing to rebalance, resuming tables")
+        await _unpause_all_tables()
+        return
+    logger.info("Auto-consolidate: kept=%s closed=%s moved=%d",
+                summary["kept"], summary["closed"], len(summary["moved"]))
 
-        if len(paused_tables) < 2:
-            logger.info("Auto-consolidate: fewer than 2 paused tables, skipping")
-            await _unpause_all_tables()
-            return
-
-        # Pick destination = table with most seated players
-        def _player_count(t: Table) -> int:
-            return sum(
-                1 for s in t.seats
-                if s.seat_status != SeatStatus.EMPTY and s.stack > 0
-            )
-
-        paused_tables.sort(key=_player_count, reverse=True)
-        dst_table = paused_tables[0]
-        dst_table_id = dst_table.id
-        src_tables = [t for t in paused_tables[1:] if _player_count(t) > 0]
-
-        if not src_tables:
-            logger.info("Auto-consolidate: no source tables with players, skipping")
-            await _unpause_all_tables()
-            return
-
-        # Merge each source into destination
-        for src in src_tables:
-            try:
-                result = await merge_tables(session, src.table_no, dst_table.table_no)
-                logger.info(
-                    "Auto-consolidate: merged table %d → %d (%s)",
-                    src.table_no, dst_table.table_no, result,
-                )
-            except Exception:
-                logger.exception("Auto-consolidate: merge table %d → %d failed", src.table_no, dst_table.table_no)
-                await _unpause_all_tables()
-                return
-
-        # Close empty source tables, open destination
-        for src in src_tables:
-            src_r = await session.execute(select(Table).where(Table.id == src.id))
-            s = src_r.scalar_one()
-            s.status = TableStatus.CLOSED
-
-        dst_r = await session.execute(select(Table).where(Table.id == dst_table.id))
-        dst = dst_r.scalar_one()
-        dst.status = TableStatus.OPEN
+    from app.api.public.game_state import invalidate_state_cache
+    async with async_session_factory() as session:
+        for tid in summary["keep_ids"] + summary["close_ids"]:
+            await bump_snapshot(session, tid)
         await session.commit()
-
-        # Bump snapshot & notify clients
-        await bump_snapshot(session, dst.id)
-        await session.commit()
-
-        from app.api.public.game_state import invalidate_state_cache
-        invalidate_state_cache(dst.id)
-        fire_table_event(dst.id)
-        for src in src_tables:
-            invalidate_state_cache(src.id)
-            fire_table_event(src.id)
-
-        logger.info("Auto-consolidate: table %d now OPEN with all players", dst.table_no)
-
-    # Schedule next hand on consolidated table
-    if dst_table_id:
-        asyncio.ensure_future(_delayed_next_hand(dst_table_id))
+    for tid in summary["keep_ids"] + summary["close_ids"]:
+        invalidate_state_cache(tid)
+        fire_table_event(tid)
+    for tid in summary["keep_ids"]:
+        asyncio.ensure_future(_delayed_next_hand(tid))

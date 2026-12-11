@@ -1,3 +1,6 @@
+import random
+from dataclasses import dataclass
+
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,6 +96,83 @@ async def close_table(session: AsyncSession, table_no: int) -> Table:
     table.status = TableStatus.CLOSED
     await session.commit()
     return await _reload_with_seats(session, table.id)
+
+
+@dataclass
+class RebalancePlan:
+    moves: list[tuple[int, int, int]]  # (src_table_id, dst_table_id, n_players)
+    keep: list[int]                    # table ids that stay open
+    close: list[int]                   # table ids to close (emptied by the moves)
+
+
+def plan_rebalance(counts: dict[int, int], max_seats: int = 9, threshold: int = 3) -> RebalancePlan | None:
+    """Decide how to rebalance tables. counts = table_id -> seated players.
+
+    Break tables until the survivors fit on ceil(total / max_seats) tables, then
+    even out the kept tables. Tables that are merely unbalanced are only touched
+    when the gap reaches `threshold`. Returns None when nothing needs to change.
+    """
+    total = sum(counts.values())
+    if len(counts) < 2 or total < 2:
+        return None
+    needed = min(len(counts), max(1, -(-total // max_seats)))
+    if needed == len(counts) and max(counts.values()) - min(counts.values()) < threshold:
+        return None
+
+    keep = sorted(counts, key=lambda t: (-counts[t], t))[:needed]
+    base, extra = divmod(total, needed)
+    target = {t: base + (1 if i < extra else 0) for i, t in enumerate(keep)}
+    surplus = {t: counts[t] - target.get(t, 0) for t in sorted(counts) if counts[t] > target.get(t, 0)}
+    deficit = {t: target[t] - counts[t] for t in keep if target[t] > counts[t]}
+
+    moves: list[tuple[int, int, int]] = []
+    for src in surplus:
+        for dst in deficit:
+            n = min(surplus[src], deficit[dst])
+            if n > 0:
+                moves.append((src, dst, n))
+                surplus[src] -= n
+                deficit[dst] -= n
+    close = sorted(t for t in counts if t not in keep)
+    return RebalancePlan(moves=moves, keep=sorted(keep), close=close)
+
+
+async def apply_rebalance(session: AsyncSession) -> dict | None:
+    """Rebalance all PAUSED tables (none may have a hand in progress). Commits."""
+    result = await session.execute(
+        select(Table).where(Table.status == TableStatus.PAUSED).options(selectinload(Table.seats))
+    )
+    tables = {t.id: t for t in result.scalars().all()}
+    counts = {
+        tid: sum(1 for s in t.seats if s.seat_status == SeatStatus.SEATED and s.account_id is not None)
+        for tid, t in tables.items()
+    }
+    max_seats = max((t.max_seats for t in tables.values()), default=9)
+    plan = plan_rebalance(counts, max_seats)
+    if plan is None:
+        return None
+
+    moved = []
+    for src_id, dst_id, n in plan.moves:
+        src, dst = tables[src_id], tables[dst_id]
+        movers = random.sample([s for s in src.seats if s.seat_status == SeatStatus.SEATED and s.account_id], n)
+        free = random.sample([s for s in dst.seats if s.seat_status == SeatStatus.EMPTY], n)
+        for from_seat, to_seat in zip(movers, free):
+            to_seat.account_id, to_seat.seat_status = from_seat.account_id, from_seat.seat_status
+            to_seat.stack, to_seat.joined_at = from_seat.stack, from_seat.joined_at
+            moved.append({"account_id": from_seat.account_id, "from": [src.table_no, from_seat.seat_no],
+                          "to": [dst.table_no, to_seat.seat_no]})
+            from_seat.account_id, from_seat.seat_status = None, SeatStatus.EMPTY
+            from_seat.stack, from_seat.joined_at = 0, None
+
+    for tid in plan.close:
+        assert not any(s.account_id for s in tables[tid].seats), "closing a table that still has players"
+        tables[tid].status = TableStatus.CLOSED
+    for tid in plan.keep:
+        tables[tid].status = TableStatus.OPEN
+    await session.commit()
+    return {"moved": moved, "kept": [tables[t].table_no for t in plan.keep],
+            "closed": [tables[t].table_no for t in plan.close], "keep_ids": plan.keep, "close_ids": plan.close}
 
 
 async def merge_tables(session: AsyncSession, src_table_no: int, dst_table_no: int) -> dict:

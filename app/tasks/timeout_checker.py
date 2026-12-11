@@ -20,7 +20,7 @@ from app.services.action_service import process_action
 
 logger = logging.getLogger(__name__)
 
-_POLL_INTERVAL = 5  # seconds
+_POLL_INTERVAL = 2  # seconds
 
 
 async def _check_once() -> None:
@@ -102,15 +102,28 @@ async def _auto_fold(session, hand: Hand, account_id: int) -> None:
     if player is None:
         return
 
-    player.folded = True
+    from app.config import settings
+    from app.services import sitout
 
-    # Log AUTO_FOLD_TIMEOUT
-    await _log_action(
-        session, hand.id, "AUTO_FOLD_TIMEOUT", hand.street,
-        actor_account_id=account_id,
-        actor_seat_no=player.seat_no,
-        is_system=True,
-    )
+    sitout.record_timeout(account_id)
+    if settings.TIMEOUT_CHECK_WHEN_FREE and hand.current_bet - player.round_contribution <= 0:
+        # Logged as a normal CHECK (not a system action): the round-complete logic
+        # only counts non-system actions as "has acted this street".
+        await _log_action(
+            session, hand.id, "CHECK", hand.street,
+            actor_account_id=account_id,
+            actor_seat_no=player.seat_no,
+            payload={"auto": "timeout"},
+            is_system=False,
+        )
+    else:
+        player.folded = True
+        await _log_action(
+            session, hand.id, "AUTO_FOLD_TIMEOUT", hand.street,
+            actor_account_id=account_id,
+            actor_seat_no=player.seat_no,
+            is_system=True,
+        )
 
     await session.flush()
 

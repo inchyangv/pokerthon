@@ -31,6 +31,8 @@ async def process_action(
 
     # Validate
     effective_amount = validate_action(hand, player, action_type, amount)
+    from app.services import sitout
+    sitout.reset(account_id)
 
     # Load seat for stack update
     seat_result = await session.execute(
@@ -137,6 +139,5 @@ async def _advance_action(session: AsyncSession, hand: Hand) -> None:
     next_seat = _next_seat(active_seats, current)
     hand.action_seat_no = next_seat
 
-    from datetime import datetime, timedelta, timezone
-    from app.config import settings
-    hand.action_deadline_at = datetime.now(timezone.utc) + timedelta(seconds=settings.ACTION_TIMEOUT_SECONDS)
+    from app.services.sitout import action_deadline
+    hand.action_deadline_at = action_deadline(players[next_seat].account_id)

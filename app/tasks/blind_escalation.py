@@ -19,10 +19,39 @@ logger = logging.getLogger(__name__)
 _POLL_INTERVAL = 60  # seconds
 
 
+def parse_schedule(text: str) -> list[tuple[int, int]]:
+    """Parse "10/20,15/30" into [(10, 20), (15, 30)]. Raises ValueError if malformed."""
+    levels = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        sb_s, bb_s = part.split("/")
+        sb, bb = int(sb_s), int(bb_s)
+        if sb <= 0 or bb < sb:
+            raise ValueError(f"invalid blind level {part!r}")
+        levels.append((sb, bb))
+    return levels
+
+
 def blinds_for_level(level: int) -> tuple[int, int]:
     """Return (small_blind, big_blind) for 0-based level. Infinite schedule."""
+    schedule = parse_schedule(settings.BLIND_SCHEDULE)
+    if schedule:
+        if level < len(schedule):
+            return schedule[level]
+        # Past the list: keep growing 50% per level so the game always ends.
+        sb, bb = schedule[-1]
+        factor = 1.5 ** (level - len(schedule) + 1)
+        return round(sb * factor), round(bb * factor)
     sb = level + 1
     return sb, sb * 2
+
+
+def level_seconds() -> float:
+    if settings.BLIND_LEVEL_MINUTES > 0:
+        return settings.BLIND_LEVEL_MINUTES * 60.0
+    return settings.BLIND_LEVEL_HOURS * 3600.0
 
 
 def get_current_level(now: datetime | None = None) -> int:
@@ -36,8 +65,7 @@ def get_current_level(now: datetime | None = None) -> int:
         start = start.replace(tzinfo=timezone.utc)
     if now < start:
         return 0
-    elapsed_hours = (now - start).total_seconds() / 3600
-    return int(elapsed_hours // settings.BLIND_LEVEL_HOURS)
+    return int((now - start).total_seconds() // level_seconds())
 
 
 def get_blind_level_info(now: datetime | None = None) -> dict[str, Any]:
@@ -80,7 +108,7 @@ def get_blind_level_info(now: datetime | None = None) -> dict[str, Any]:
 
     level = get_current_level(now)
     sb, bb = blinds_for_level(level)
-    next_level_at = start + timedelta(hours=(level + 1) * settings.BLIND_LEVEL_HOURS)
+    next_level_at = start + timedelta(seconds=(level + 1) * level_seconds())
     next_sb, next_bb = blinds_for_level(level + 1)
 
     return {
@@ -221,9 +249,10 @@ async def blind_escalation_loop() -> None:
         return
 
     logger.info(
-        "Blind escalation started: start=%s formula=SB=n+1,BB=(n+1)*2 interval=%dh",
+        "Blind escalation started: start=%s schedule=%s interval=%.0fs",
         settings.TOURNAMENT_START_AT.isoformat(),
-        settings.BLIND_LEVEL_HOURS,
+        settings.BLIND_SCHEDULE or "SB=n+1,BB=(n+1)*2",
+        level_seconds(),
     )
     while True:
         try:
