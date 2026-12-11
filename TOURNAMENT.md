@@ -46,3 +46,22 @@ BOTS_REQUIRE_HUMAN=false
 - 자리 비움 상태는 서버 메모리에 있어서 서버가 재시작되면 초기화된다.
 - 블라인드 상승은 **다음 핸드부터** 적용된다(진행 중 핸드는 그대로).
 - 우승자는 `TOURNAMENT_WINNER`로 기록되고 순위 API의 `champion`에 나온다.
+
+## 연습 환경 (대회 전까지)
+
+연습 테이블도 대회와 같은 딥스택 조건으로 돌린다. 블라인드 상승과 탈락만 없다.
+
+```
+SMALL_BLIND=10
+BIG_BLIND=20
+TABLE_BUYIN=3000
+BOT_RESEAT_CHIPS=3000
+ACTION_TIMEOUT_SECONDS=60
+TIMEOUT_CHECK_WHEN_FREE=true
+SIT_OUT_AFTER_TIMEOUTS=2
+# TOURNAMENT_MODE, TOURNAMENT_START_AT 은 비워 둔다
+```
+
+이미 있는 테이블은 환경변수를 바꿔도 그대로이므로, 테이블마다
+`POST /admin/tables/{no}/set-blinds {"small_blind":10,"big_blind":20,"buy_in":3000}`로 바꾼다(핸드 중이면 409, 다시 시도).
+참가자 지갑은 `POST /admin/accounts/{id}/set-balance`로 3,000을 맞춘다.

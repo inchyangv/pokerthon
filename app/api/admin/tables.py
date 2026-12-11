@@ -18,6 +18,7 @@ from app.services.table_service import (
 class SetBlindsBody(BaseModel):
     small_blind: int
     big_blind: int
+    buy_in: int | None = None  # bot seating stack; omit to keep
 
 
 class MergeTablesBody(BaseModel):
@@ -136,7 +137,7 @@ async def set_blinds_endpoint(
     body: SetBlindsBody,
     session: AsyncSession = Depends(get_session),
 ):
-    """Update small/big blind for the table. Takes effect on the next hand."""
+    """Update small/big blind (and optionally bot buy-in) for the table. Takes effect on the next hand."""
     from sqlalchemy import select
     from app.models.table import Table
     from app.services.hand_service import get_active_hand
@@ -145,6 +146,8 @@ async def set_blinds_endpoint(
         raise HTTPException(status_code=422, detail={"code": "INVALID", "message": "Blinds must be positive"})
     if body.big_blind < body.small_blind:
         raise HTTPException(status_code=422, detail={"code": "INVALID", "message": "big_blind must be >= small_blind"})
+    if body.buy_in is not None and body.buy_in < body.big_blind:
+        raise HTTPException(status_code=422, detail={"code": "INVALID", "message": "buy_in must be >= big_blind"})
 
     table_r = await session.execute(select(Table).where(Table.table_no == table_no))
     table = table_r.scalar_one_or_none()
@@ -157,8 +160,11 @@ async def set_blinds_endpoint(
 
     table.small_blind = body.small_blind
     table.big_blind = body.big_blind
+    if body.buy_in is not None:
+        table.buy_in = body.buy_in
     await session.commit()
-    return {"table_no": table_no, "small_blind": table.small_blind, "big_blind": table.big_blind}
+    return {"table_no": table_no, "small_blind": table.small_blind, "big_blind": table.big_blind,
+            "buy_in": table.buy_in}
 
 
 @router.post("/merge")

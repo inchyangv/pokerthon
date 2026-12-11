@@ -93,3 +93,18 @@ async def test_close_cashout(client: AsyncClient):
     r = await client.post("/admin/tables/7/close", headers=ADMIN_HEADERS)
     assert r.status_code == 200
     assert r.json()["status"] == "CLOSED"
+
+
+@pytest.mark.asyncio
+async def test_set_blinds_with_buy_in(client):
+    from app.config import settings as _s
+    h = {"Authorization": f"Bearer {_s.ADMIN_PASSWORD}"}
+    await client.post("/admin/tables", json={"table_no": 941}, headers=h)
+    r = await client.post("/admin/tables/941/set-blinds", json={"small_blind": 10, "big_blind": 20, "buy_in": 3000}, headers=h)
+    assert r.status_code == 200
+    assert r.json() == {"table_no": 941, "small_blind": 10, "big_blind": 20, "buy_in": 3000}
+    # buy_in omitted keeps the current value
+    r = await client.post("/admin/tables/941/set-blinds", json={"small_blind": 15, "big_blind": 30}, headers=h)
+    assert r.json()["buy_in"] == 3000
+    r = await client.post("/admin/tables/941/set-blinds", json={"small_blind": 10, "big_blind": 20, "buy_in": 5}, headers=h)
+    assert r.status_code == 422
