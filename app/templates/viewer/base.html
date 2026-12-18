@@ -6,7 +6,7 @@
   <title>{% block title %}Pokerthon{% endblock %}</title>
   <!-- Critical CSS inlined for instant first paint -->
   <style>
-    :root{--bg:#0f1a0f;--surface:#1a2e1a;--card-bg:#1e3a1e;--border:#2d4a2d;--text:#e8f5e8;--text-muted:#8aab8a;--accent:#4caf50;--danger:#e53935;--warn:#fb8c00}
+    :root{--bg:#0a1224;--surface:#111d36;--card-bg:#162544;--border:#2a3f66;--text:#eef3ff;--text-muted:#a3b5d4;--accent:#f2c14e;--danger:#e53935;--warn:#fb8c00}
     *{box-sizing:border-box;margin:0;padding:0}
     body{font-family:'Inter','Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
     .container{flex:1;max-width:1200px;margin:0 auto;padding:1.5rem}
@@ -17,33 +17,49 @@
     footer{text-align:center;padding:1.25rem;font-size:.78rem;color:var(--text-muted);border-top:1px solid var(--border);margin-top:2rem}
     h1{font-size:1.6rem;margin-bottom:1rem}
     h2{font-size:1.2rem;margin-bottom:.75rem;color:var(--text-muted)}
+    .tournament-overlay{position:fixed;inset:0;opacity:0;pointer-events:none}
   </style>
   <style>
-    /* Holiday 2026 decorations: decorative only, never block clicks */
-    nav{position:relative}
-    nav .holiday{margin-left:auto;font-size:.85rem;color:#f3d27a;white-space:nowrap}
-    .lights{position:relative;height:14px;margin-top:-1px;display:flex;justify-content:space-around;overflow:hidden;pointer-events:none;
-      background:linear-gradient(to bottom,transparent 3px,#2d4a2d 3px,#2d4a2d 4px,transparent 4px)}
-    .lights i{width:7px;height:10px;border-radius:50% 50% 45% 45%;margin-top:3px;animation:twinkle 1.6s ease-in-out infinite;opacity:.95}
-    .lights i:nth-child(4n+1){background:#e53935;box-shadow:0 0 6px #e53935}
-    .lights i:nth-child(4n+2){background:#ffd54f;box-shadow:0 0 6px #ffd54f;animation-delay:.4s}
-    .lights i:nth-child(4n+3){background:#43a047;box-shadow:0 0 6px #43a047;animation-delay:.8s}
-    .lights i:nth-child(4n){background:#42a5f5;box-shadow:0 0 6px #42a5f5;animation-delay:1.2s}
-    @keyframes twinkle{0%,100%{opacity:.95}50%{opacity:.35}}
+    /* Holiday 2026: snowy night. Decorative only: pointer-events none, off for reduced motion. */
+    body{background:radial-gradient(1200px 600px at 85% -10%,#1d3563 0%,transparent 60%),linear-gradient(180deg,#0b1530 0%,#0a1224 45%,#0c1429 100%);background-attachment:fixed}
+    nav{position:relative;background:linear-gradient(180deg,#14244a,#111d36)}
+    nav .brand{position:relative}
+    nav .brand .hat{position:absolute;left:-7px;top:-13px;width:26px;transform:rotate(-18deg);pointer-events:none}
+    nav .holiday{margin-left:auto;font-size:.88rem;color:#ffe08a;white-space:nowrap;text-shadow:0 0 10px rgba(255,214,102,.45)}
+    .lights{position:relative;z-index:2;height:16px;margin-top:-1px;display:flex;justify-content:space-around;overflow:hidden;pointer-events:none;
+      background:linear-gradient(to bottom,transparent 3px,#3a4f78 3px,#3a4f78 4px,transparent 4px)}
+    .lights i{width:7px;height:11px;border-radius:50% 50% 45% 45%;margin-top:3px;animation:twinkle 1.6s ease-in-out infinite}
+    .lights i:nth-child(4n+1){background:#ff4d4d;box-shadow:0 0 8px #ff4d4d}
+    .lights i:nth-child(4n+2){background:#ffd54f;box-shadow:0 0 8px #ffd54f;animation-delay:.4s}
+    .lights i:nth-child(4n+3){background:#4cd964;box-shadow:0 0 8px #4cd964;animation-delay:.8s}
+    .lights i:nth-child(4n){background:#5ac8fa;box-shadow:0 0 8px #5ac8fa;animation-delay:1.2s}
+    @keyframes twinkle{0%,100%{opacity:1}50%{opacity:.3}}
+    .sky{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+    .sky .star{position:absolute;width:2px;height:2px;border-radius:50%;background:#fff;animation:twinkle 3s ease-in-out infinite}
+    .sky .moon{position:absolute;right:7%;top:90px;width:70px;height:70px;border-radius:50%;
+      background:radial-gradient(circle at 35% 35%,#fffdf0,#f1e9c6 60%,#d8cfa8);box-shadow:0 0 40px 12px rgba(255,248,220,.18)}
     .snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
-    .snow i{position:absolute;top:-12px;color:#fff;opacity:.55;font-style:normal;animation:fall linear infinite}
-    @keyframes fall{to{transform:translate(30px,105vh) rotate(180deg)}}
+    .snow i{position:absolute;top:-16px;color:#fff;font-style:normal;animation:fall linear infinite;text-shadow:0 0 4px rgba(255,255,255,.6)}
+    @keyframes fall{to{transform:translate(40px,108vh) rotate(220deg)}}
     .container,footer,nav{position:relative;z-index:1}
-    .tree{position:fixed;left:18px;bottom:14px;width:96px;pointer-events:none;z-index:0;opacity:.95}
-    .tree .star{transform-origin:48px 12px;animation:glow 2s ease-in-out infinite}
-    .tree .orn{animation:twinkle 1.8s ease-in-out infinite}
-    .tree .orn:nth-of-type(2n){animation-delay:.6s}
-    .tree .orn:nth-of-type(3n){animation-delay:1.1s}
-    @keyframes glow{0%,100%{opacity:1}50%{opacity:.6}}
-    footer .xmas{color:#f3d27a}
-    @media (max-width:1400px){.tree{display:none}}
-    @media (max-width:640px){nav .holiday{display:none}}
-    @media (prefers-reduced-motion:reduce){.snow{display:none}.lights i,.tree *{animation:none}}
+    .card,.table-card,.stat-card,.rules section{position:relative;overflow:hidden}
+    .card::before,.table-card::before,.stat-card::before,.rules section::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;
+      background:repeating-linear-gradient(-45deg,#e53935 0 8px,#fff 8px 16px);opacity:.9}
+    h1::after{content:" ❄";color:#cfe3ff;font-size:.8em}
+    .deco{position:fixed;bottom:0;pointer-events:none;z-index:0}
+    .deco.left{left:14px;width:150px}
+    .deco.right{right:18px;width:110px}
+    .deco .starTop{animation:glow 2s ease-in-out infinite}
+    .deco .orn{animation:twinkle 1.8s ease-in-out infinite}
+    .deco .orn:nth-of-type(2n){animation-delay:.6s}
+    .deco .orn:nth-of-type(3n){animation-delay:1.1s}
+    @keyframes glow{0%,100%{opacity:1;filter:drop-shadow(0 0 6px #ffd700)}50%{opacity:.75;filter:none}}
+    footer{background:linear-gradient(180deg,transparent,rgba(255,255,255,.04));border-top:none;padding-top:2.4rem}
+    footer .drift{position:absolute;left:0;right:0;top:-18px;height:30px;width:100%;pointer-events:none}
+    footer .xmas{color:#ffe08a}
+    @media (max-width:1500px){.deco{display:none}}
+    @media (max-width:640px){nav .holiday{display:none}.sky .moon{display:none}}
+    @media (prefers-reduced-motion:reduce){.snow{display:none}.lights i,.deco *,.sky *{animation:none}}
   </style>
   <!-- Full stylesheet loaded non-blocking after critical CSS above -->
   <link rel="stylesheet" href="{{ asset_url('/static/viewer.css') }}" media="print" onload="this.media='all'">
@@ -52,34 +68,46 @@
 </head>
 <body>
 <nav>
-  <a href="/viewer/" class="brand">🂡 Pokerthon</a>
+  <a href="/viewer/" class="brand"><svg class="hat" viewBox="0 0 40 32" aria-hidden="true"><path d="M4 26 Q14 2 34 8 Q28 14 30 24 Z" fill="#e53935"/><rect x="2" y="23" width="30" height="7" rx="3.5" fill="#fff"/><circle cx="35" cy="8" r="4.5" fill="#fff"/></svg>🂡 Pokerthon</a>
   <a href="/viewer/" class="nav-link" data-path="/viewer/">로비</a>
   <a href="/viewer/leaderboard" class="nav-link" data-path="/viewer/leaderboard">리더보드</a>
   <a href="/viewer/rules" class="nav-link" data-path="/viewer/rules">규칙</a>
   <span class="holiday">🎄 Merry Christmas &amp; Happy 2026</span>
 </nav>
 <div class="lights" aria-hidden="true">{% for _ in range(28) %}<i></i>{% endfor %}</div>
-<div class="snow" aria-hidden="true">{% for i in range(18) %}<i style="left:{{ (i * 37 + 5) % 100 }}%;font-size:{{ 8 + (i * 5) % 9 }}px;animation-duration:{{ 9 + (i * 7) % 11 }}s;animation-delay:-{{ (i * 13) % 17 }}s">❄</i>{% endfor %}</div>
-<svg class="tree" viewBox="0 0 96 132" aria-hidden="true">
-  <rect x="41" y="110" width="14" height="16" rx="2" fill="#6d4c41"/>
-  <polygon points="48,18 18,62 32,62 12,90 30,90 8,114 88,114 66,90 84,90 64,62 78,62" fill="#1b5e20"/>
-  <polygon points="48,18 30,46 66,46" fill="#2e7d32"/>
-  <path d="M26 66 Q48 76 70 62 M20 94 Q48 104 76 90" stroke="#ffd54f" stroke-width="2" fill="none" opacity=".8"/>
-  <circle class="orn" cx="36" cy="54" r="3.5" fill="#e53935"/>
-  <circle class="orn" cx="58" cy="58" r="3.5" fill="#42a5f5"/>
-  <circle class="orn" cx="44" cy="76" r="3.5" fill="#ffd54f"/>
-  <circle class="orn" cx="64" cy="80" r="3.5" fill="#e53935"/>
-  <circle class="orn" cx="28" cy="84" r="3.5" fill="#ab47bc"/>
-  <circle class="orn" cx="52" cy="98" r="3.5" fill="#42a5f5"/>
-  <circle class="orn" cx="30" cy="104" r="3.5" fill="#ffd54f"/>
-  <circle class="orn" cx="72" cy="104" r="3.5" fill="#e53935"/>
-  <polygon class="star" points="48,3 51,11 60,11 53,16 56,25 48,20 40,25 43,16 36,11 45,11" fill="#ffd700"/>
+<div class="sky" aria-hidden="true"><div class="moon"></div>{% for i in range(40) %}<span class="star" style="left:{{ (i * 53 + 7) % 100 }}%;top:{{ (i * 29 + 3) % 70 }}%;animation-delay:-{{ (i * 7) % 30 / 10 }}s;opacity:{{ 0.3 + (i % 5) / 8 }}"></span>{% endfor %}</div>
+<div class="snow" aria-hidden="true">{% for i in range(42) %}<i style="left:{{ (i * 37 + 5) % 100 }}%;font-size:{{ 7 + (i * 5) % 12 }}px;opacity:{{ 0.35 + (i % 4) / 6 }};animation-duration:{{ 8 + (i * 7) % 12 }}s;animation-delay:-{{ (i * 13) % 19 }}s">{{ "❄" if i % 3 else "•" }}</i>{% endfor %}</div>
+<svg class="deco left" viewBox="0 0 150 170" aria-hidden="true">
+  <ellipse cx="75" cy="166" rx="75" ry="10" fill="#e8f0ff"/>
+  <rect x="61" y="134" width="16" height="20" rx="2" fill="#6d4c41"/>
+  <polygon points="69,22 34,72 50,72 24,106 46,106 16,140 122,140 92,106 114,106 88,72 104,72" fill="#1b5e20"/>
+  <polygon points="69,22 46,56 92,56" fill="#2e7d32"/>
+  <path d="M38 78 Q69 92 100 74 M30 112 Q69 126 108 108" stroke="#ffd54f" stroke-width="2" fill="none" opacity=".85"/>
+  <path d="M40 60 L60 62 M80 96 L100 92" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+  <circle class="orn" cx="52" cy="66" r="4" fill="#e53935"/><circle class="orn" cx="82" cy="70" r="4" fill="#42a5f5"/>
+  <circle class="orn" cx="62" cy="92" r="4" fill="#ffd54f"/><circle class="orn" cx="90" cy="98" r="4" fill="#e53935"/>
+  <circle class="orn" cx="40" cy="102" r="4" fill="#ab47bc"/><circle class="orn" cx="72" cy="120" r="4" fill="#42a5f5"/>
+  <circle class="orn" cx="44" cy="128" r="4" fill="#ffd54f"/><circle class="orn" cx="100" cy="126" r="4" fill="#e53935"/>
+  <polygon class="starTop" points="69,4 73,14 84,14 75,20 79,31 69,25 59,31 63,20 54,14 65,14" fill="#ffd700"/>
+  <rect x="6" y="142" width="30" height="22" rx="2" fill="#e53935"/><rect x="18" y="142" width="6" height="22" fill="#ffd54f"/><path d="M14 142 Q21 132 21 142 Q21 132 28 142" stroke="#ffd54f" stroke-width="2.5" fill="none"/>
+  <rect x="100" y="146" width="40" height="18" rx="2" fill="#1e88e5"/><rect x="116" y="146" width="7" height="18" fill="#fff"/><path d="M112 146 Q119 136 119 146 Q119 136 127 146" stroke="#fff" stroke-width="2.5" fill="none"/>
+  <rect x="80" y="150" width="20" height="14" rx="2" fill="#43a047"/><rect x="88" y="150" width="4" height="14" fill="#e53935"/>
+</svg>
+<svg class="deco right" viewBox="0 0 110 160" aria-hidden="true">
+  <ellipse cx="55" cy="156" rx="55" ry="8" fill="#e8f0ff"/>
+  <circle cx="55" cy="122" r="30" fill="#f4f8ff"/><circle cx="55" cy="74" r="22" fill="#f4f8ff"/><circle cx="55" cy="38" r="16" fill="#f4f8ff"/>
+  <rect x="40" y="6" width="30" height="20" rx="2" fill="#263238"/><rect x="34" y="22" width="42" height="6" rx="2" fill="#263238"/><rect x="40" y="18" width="30" height="4" fill="#e53935"/>
+  <circle cx="49" cy="35" r="2.2" fill="#263238"/><circle cx="61" cy="35" r="2.2" fill="#263238"/><polygon points="55,40 72,43 55,45" fill="#fb8c00"/>
+  <path d="M36 54 Q55 62 74 54 L74 60 Q55 68 36 60 Z" fill="#e53935"/><rect x="62" y="58" width="8" height="20" rx="2" fill="#e53935"/>
+  <circle cx="55" cy="70" r="2.5" fill="#263238"/><circle cx="55" cy="80" r="2.5" fill="#263238"/><circle cx="55" cy="112" r="3" fill="#263238"/><circle cx="55" cy="126" r="3" fill="#263238"/>
+  <path d="M34 72 L8 56 M14 60 L6 62 M76 72 L102 58 M96 61 L104 64" stroke="#6d4c41" stroke-width="3" stroke-linecap="round"/>
 </svg>
 <div class="container">
   {% block content %}{% endblock %}
 </div>
 <footer>
-  Pokerthon &middot; 2026 &middot; <span class="xmas">Merry Christmas &amp; Happy New Year 🎅</span>
+  <svg class="drift" viewBox="0 0 1200 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 30 L0 18 Q60 4 130 16 T260 14 T400 18 T540 10 T690 17 T840 12 T980 18 T1100 11 T1200 16 L1200 30 Z" fill="#e8f0ff" opacity=".92"/></svg>
+  🎄 Pokerthon &middot; 2026 &middot; <span class="xmas">Merry Christmas &amp; Happy New Year 🎅</span> ⛄
 </footer>
 {% block scripts %}{% endblock %}
 <script>
