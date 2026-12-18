@@ -241,3 +241,15 @@ async def test_no_places_outside_tournament_mode(db_session: AsyncSession, monke
         select(HandAction).where(HandAction.action_type == "PLAYER_ELIMINATED")
     )).scalars().all()
     assert count == []
+
+
+@pytest.mark.asyncio
+async def test_rules_page_uses_live_settings(client, monkeypatch):
+    monkeypatch.setattr(settings, "BLIND_SCHEDULE", "10/20,15/30")
+    monkeypatch.setattr(settings, "BLIND_LEVEL_MINUTES", 15)
+    monkeypatch.setattr(settings, "ACTION_TIMEOUT_SECONDS", 60)
+    r = await client.get("/viewer/rules")
+    assert r.status_code == 200
+    body = r.text
+    assert "대회 규칙" in body and "15 / 30" in body and "차례마다 60초" in body
+    assert 'href="/viewer/rules"' in body

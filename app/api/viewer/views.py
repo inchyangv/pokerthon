@@ -197,3 +197,46 @@ async def leaderboard_page(
         "items": items,
         "sort_by": sort_by,
     })
+
+
+@router.get("/rules", response_class=HTMLResponse)
+async def rules_page(request: Request):
+    """Tournament rules in Korean. Numbers come from the live settings."""
+    from datetime import timedelta, timezone
+
+    from app.config import settings
+    from app.tasks.blind_escalation import blinds_for_level, level_seconds, parse_schedule
+
+    kst = timezone(timedelta(hours=9))
+    start = settings.TOURNAMENT_START_AT
+    if start is not None and start.tzinfo is None:
+        start = start.replace(tzinfo=timezone.utc)
+    weekdays = "월화수목금토일"
+    start_text = (
+        f"{start.astimezone(kst):%Y년 %m월 %d일}({weekdays[start.astimezone(kst).weekday()]}) "
+        f"{start.astimezone(kst):%H:%M} KST"
+        if start else "운영진 공지 예정"
+    )
+    level_min = int(level_seconds() // 60)
+    n_levels = max(len(parse_schedule(settings.BLIND_SCHEDULE)), 12)
+    stack = settings.TABLE_BUYIN
+    levels = []
+    for i in range(n_levels):
+        sb, bb = blinds_for_level(i)
+        elapsed = i * level_min
+        levels.append({
+            "no": i + 1, "sb": sb, "bb": bb,
+            "at": f"{elapsed // 60}:{elapsed % 60:02d}",
+            "bbs": f"{stack / bb:.2f}".rstrip("0").rstrip("."),
+        })
+    return templates.TemplateResponse(request, "viewer/rules.html", {
+        "start_text": start_text,
+        "level_min": level_min,
+        "levels": levels,
+        "stack": stack,
+        "start_bb": levels[0]["bb"] if levels else settings.BIG_BLIND,
+        "timeout": settings.ACTION_TIMEOUT_SECONDS,
+        "sit_out_after": settings.SIT_OUT_AFTER_TIMEOUTS,
+        "sit_out_seconds": settings.SIT_OUT_ACTION_SECONDS,
+        "next_level": blinds_for_level(n_levels),
+    })
